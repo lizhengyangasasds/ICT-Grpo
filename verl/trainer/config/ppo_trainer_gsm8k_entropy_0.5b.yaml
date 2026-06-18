@@ -1,0 +1,205 @@
+data:
+  tokenizer: null
+  train_files: /home/user/Xuanzhi/TZ/TinyZero/data/gsm8k/train.parquet
+  val_files: /home/user/Xuanzhi/TZ/TinyZero/data/gsm8k/test.parquet
+  prompt_key: prompt
+  max_prompt_length: 512
+  max_response_length: 512
+  train_batch_size: 256
+  val_batch_size: 128
+  return_raw_input_ids: false
+  return_raw_chat: false
+
+actor_rollout_ref:
+  hybrid_engine: true
+  model:
+    path: Qwen/Qwen2.5-0.5B
+    external_lib: null
+    override_config: {}
+    enable_gradient_checkpointing: true
+    use_remove_padding: true
+  actor:
+    strategy: fsdp
+    ppo_mini_batch_size: 64
+    ppo_micro_batch_size: 2
+    use_dynamic_bsz: false
+    ppo_max_token_len_per_gpu: 8192
+    grad_clip: 1.0
+    clip_ratio: 0.2
+    entropy_coeff: 0.001
+    use_kl_loss: false
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    ppo_epochs: 1
+    shuffle: false
+    ulysses_sequence_parallel_size: 1
+    optim:
+      lr: 1e-06
+      lr_warmup_steps_ratio: 0.0
+      min_lr_ratio: null
+      warmup_style: constant
+      total_training_steps: -1
+    fsdp_config:
+      wrap_policy:
+        min_num_params: 0
+      param_offload: false
+      grad_offload: false
+      optimizer_offload: false
+      fsdp_size: -1
+  ref:
+    fsdp_config:
+      param_offload: true
+      wrap_policy:
+        min_num_params: 0
+      fsdp_size: -1
+    log_prob_micro_batch_size: 32
+    log_prob_use_dynamic_bsz: false
+    log_prob_max_token_len_per_gpu: 8192
+    ulysses_sequence_parallel_size: 1
+  rollout:
+    name: hf
+    temperature: 1.0
+    top_k: -1
+    top_p: 1
+    prompt_length: 512
+    response_length: 512
+    dtype: float16
+    gpu_memory_utilization: 0.4
+    ignore_eos: false
+    enforce_eager: true
+    free_cache_engine: true
+    load_format: dummy_dtensor
+    tensor_model_parallel_size: 1
+    max_num_batched_tokens: 4096
+    max_num_seqs: 1024
+    log_prob_micro_batch_size: 32
+    log_prob_use_dynamic_bsz: false
+    log_prob_max_token_len_per_gpu: 8192
+    do_sample: true
+    n: 1
+
+critic:
+  strategy: fsdp
+  optim:
+    lr: 1e-05
+    lr_warmup_steps_ratio: 0.0
+    min_lr_ratio: null
+    warmup_style: constant
+    total_training_steps: -1
+  model:
+    path: Qwen/Qwen2.5-0.5B
+    tokenizer_path: Qwen/Qwen2.5-0.5B
+    override_config: {}
+    external_lib: null
+    enable_gradient_checkpointing: true
+    use_remove_padding: true
+    fsdp_config:
+      param_offload: false
+      grad_offload: false
+      optimizer_offload: false
+      wrap_policy:
+        min_num_params: 0
+      fsdp_size: -1
+  ppo_mini_batch_size: 64
+  ppo_micro_batch_size: 2
+  forward_micro_batch_size: 2
+  use_dynamic_bsz: false
+  ppo_max_token_len_per_gpu: 8192
+  forward_max_token_len_per_gpu: 8192
+  ulysses_sequence_parallel_size: 1
+  ppo_epochs: 1
+  shuffle: false
+  grad_clip: 1.0
+  cliprange_value: 0.5
+
+reward_model:
+  enable: false
+  strategy: fsdp
+  model:
+    input_tokenizer: Qwen/Qwen2.5-0.5B
+    path: ~/models/FsfairX-LLaMA3-RM-v0.1
+    external_lib: null
+    use_remove_padding: false
+    fsdp_config:
+      min_num_params: 0
+      param_offload: false
+  micro_batch_size: 64
+  max_length: null
+  ulysses_sequence_parallel_size: 1
+  use_dynamic_bsz: false
+  forward_max_token_len_per_gpu: 32768
+
+algorithm:
+  gamma: 1.0
+  lam: 1.0
+  adv_estimator: gae
+  kl_penalty: kl
+  kl_ctrl:
+    type: fixed
+    kl_coef: 0.001
+
+trainer:
+  total_epochs: 30
+  total_training_steps: null
+  project_name: TinyZero
+  experiment_name: gsm8k_entropy_0.5b
+  logger:
+    - console
+  nnodes: 1
+  n_gpus_per_node: 4
+  save_freq: 100
+  test_freq: 999999
+  critic_warmup: 0
+  default_hdfs_dir: null
+  default_local_dir: /home/user/Xuanzhi/checkpoints/gsm8k_entropy_0.5b
+  val_before_train: false
+  save_at_end: true
+
+# =============================================================================
+# Appendix: V100 Cluster Hyperparameters (Qwen2.5-0.5B on 4$\times$ NVIDIA V100)
+# =============================================================================
+# Other significant hyperparameters for the V100 configuration are provided below.
+#
+# Hardware & Precision
+#   GPU cluster:               4 × NVIDIA V100 (32GB) GPUs
+#   Precision:                 float16
+#   Gradient checkpointing:     enabled
+#   FSDP parameter offloading: enabled (actor param_offload=true, ref param_offload=true)
+#   Dynamic batch sizing:      disabled
+#
+# Model
+#   Base model:      Qwen2.5-0.5B (base)
+#   Reward solver:   gsm8k (math-based)
+#
+# Prompt & Response
+#   Prompt template:        "Please reason step by step, and put your final answer within \\boxed{}"
+#   Max prompt length:      512 tokens
+#   Max response length:    512 tokens (GSM8K)
+#   Rollout n:              8 samples per prompt
+#   Decoding temperature:   0.6
+#   Top-k:                  -1 (disabled)
+#   Top-p:                  1.0
+#   vLLM GPU memory utilization: 0.3
+#   vLLM enforce eager mode:     true
+#
+# Optimizer
+#   Actor learning rate:    1 × 10⁻⁶ (constant schedule, no warmup)
+#   Critic learning rate:    1 × 10⁻⁵ (constant schedule, no warmup)
+#   Gradient clipping:       1.0
+#
+# PPO
+#   Advantage estimator:     GRPO
+#   PPO mini-batch size:    16
+#   PPO micro-batch size:   4
+#   PPO epochs per update:  2
+#   Clip ratio (PPO clip):  0.2
+#   Critic warmup steps:     5
+#
+# KL & Entropy
+#   KL penalty coefficient:  0.001 (fixed type)
+#   Entropy coefficient:      0.001
+#
+# Batch Sizes
+#   Training batch size:     16
+#   Validation batch size:   16
+# =============================================================================

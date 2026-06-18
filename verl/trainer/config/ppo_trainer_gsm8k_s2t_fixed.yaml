@@ -1,0 +1,137 @@
+defaults:
+- ppo_trainer
+- _self_
+data:
+  train_files: /home/user/Xuanzhi/TinyZero/examples/sft/gsm8k/train.parquet
+  val_files: /home/user/Xuanzhi/TinyZero/examples/sft/gsm8k/test.parquet
+  prompt_key: prompt
+  max_prompt_length: 512
+  max_response_length: 256
+  train_batch_size: 32
+  val_batch_size: 32
+  return_raw_input_ids: true
+  return_raw_chat: false
+actor_rollout_ref:
+  hybrid_engine: true
+  model:
+    path: Qwen/Qwen2.5-0.5B
+    model_path: Qwen/Qwen2.5-0.5B
+    external_lib: null
+    override_config:
+      attn_implementation: eager
+      use_flash_attention_2: false  # 强制禁用
+    _flash_attention_forward: null  # 清空函数引用
+    enable_gradient_checkpointing: false
+    use_remove_padding: false
+  actor:
+    nccl_timeout: 1800
+    strategy: fsdp
+    ppo_mini_batch_size: 64
+    ppo_micro_batch_size: 8
+    use_dynamic_bsz: false
+    ppo_max_token_len_per_gpu: 16384
+    grad_clip: 0.5
+    clip_ratio: 0.2
+    entropy_coeff: 0.01
+    use_kl_loss: true
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    ppo_epochs: 1
+    shuffle: false
+    ulysses_sequence_parallel_size: 1
+    optim:
+      lr: 1e-6
+      lr_warmup_steps_ratio: 0.05
+      min_lr_ratio: 0.1
+      warmup_style: cosine
+      total_training_steps: -1
+    fsdp_config:
+      wrap_policy:
+        transformer_layer_cls_to_wrap:
+        - Qwen2DecoderLayer
+        comment: Explicit transformer layer wrapping for stable FSDP
+      param_offload: false
+      grad_offload: false
+      optimizer_offload: false
+      fsdp_size: -1
+  ref:
+    fsdp_config:
+      param_offload: false
+      wrap_policy:
+        transformer_layer_cls_to_wrap:
+        - Qwen2DecoderLayer
+      fsdp_size: -1
+    log_prob_micro_batch_size: 1
+    log_prob_use_dynamic_bsz: ${actor_rollout_ref.actor.use_dynamic_bsz}
+    log_prob_max_token_len_per_gpu: ${actor_rollout_ref.actor.ppo_max_token_len_per_gpu}
+    ulysses_sequence_parallel_size: ${actor_rollout_ref.actor.ulysses_sequence_parallel_size}
+  rollout:
+    name: hf
+    temperature: 1.0
+    top_k: -1
+    top_p: 1
+    prompt_length: ${data.max_prompt_length}
+    response_length: ${data.max_response_length}
+    dtype: float16
+    gpu_memory_utilization: 0.6
+    ignore_eos: false
+    enforce_eager: true
+    free_cache_engine: true
+    load_format: dummy_dtensor
+    tensor_model_parallel_size: 1
+    max_num_batched_tokens: 8192
+    max_num_seqs: 1024
+    micro_batch_size_per_gpu: 2
+    log_prob_micro_batch_size: 1
+    log_prob_use_dynamic_bsz: ${actor_rollout_ref.actor.use_dynamic_bsz}
+    log_prob_max_token_len_per_gpu: ${actor_rollout_ref.actor.ppo_max_token_len_per_gpu}
+critic:
+  model:
+    path: Qwen/Qwen2.5-0.5B
+    model_path: Qwen/Qwen2.5-0.5B
+    override_config:
+      attn_implementation: eager
+    enable_gradient_checkpointing: false
+    use_remove_padding: false
+  strategy: fsdp
+  nccl_timeout: 1800
+  critic_epochs: 4
+  ppo_mini_batch_size: 64
+  ppo_micro_batch_size: 8
+  critic_micro_batch_size: 1
+  use_dynamic_bsz: false
+  ppo_max_token_len_per_gpu: 16384
+  grad_clip: 0.5
+  optim:
+    lr: 2e-6
+    lr_warmup_steps_ratio: 0.05
+    min_lr_ratio: 0.1
+    warmup_style: cosine
+    total_training_steps: -1
+  fsdp_config:
+    wrap_policy:
+      transformer_layer_cls_to_wrap:
+      - Qwen2DecoderLayer
+    param_offload: false
+    grad_offload: false
+    optimizer_offload: false
+    fsdp_size: -1
+algorithm:
+  gamma: 1.0
+  lam: 1.0
+  kl_penalty: kl
+  kl_penalty_coeff: 0.001
+trainer:
+  total_epochs: 20
+  nnodes: 1
+  n_gpus_per_node: 4
+  save_freq: 200
+  test_freq: 99999
+  project_name: gsm8k_stapo_s2t
+  experiment_name: s2t_v30_fixed
+  logger: console
+  val_before_train: false
+  default_hdfs_dir: /home/user/Xuanzhi/TinyZero/checkpoints/gsm8k_stapo_s2t
+s2t_entropy_control:
+  use_entropy_mask: true
+  s2t_entropy_threshold: 1.5

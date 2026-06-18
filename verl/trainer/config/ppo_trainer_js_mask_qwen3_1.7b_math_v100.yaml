@@ -1,0 +1,202 @@
+# JS Divergence Mask Training Configuration for Qwen3-1.7B on V100.
+# Based on ppo_trainer_js_mask_1.5b_math_v100.yaml.
+#
+# This is the **debug** variant (see trainer.total_steps). It is tuned for
+# fast end-to-end smoke-testing of the pipeline after the chat-template fix
+# in verl/utils/dataset/rl_dataset.py:
+#   - max_prompt_length  : 512   (DAPO prompts tokenize to ~127 tokens)
+#   - max_response_length: 1024  (most MATH solutions fit)
+#   - rollout.n          : 4     (down from 8; GRPO group size)
+#   - all *_max_token_len_per_gpu  : 4096 (down from 8192)
+#   - reward_model.max_length      : 2048 (down from 8192)
+#   - trainer.total_steps          : 5    (down from 2000)
+#
+# To revert to the production budget, restore the .yaml.bak_YYYYMMDD_*
+# file, OR just bump total_steps back to 2000 and the token budgets to
+# 8192/16384 etc.
+
+data:
+  tokenizer: null
+  train_files: /home/xfengbk/LZY/ict_full_package/TZ/TinyZero/data/dapo-math-17k.parquet
+  val_files: /home/xfengbk/LZY/ict_full_package/TZ/TinyZero/data/dapo-math-17k.parquet
+  prompt_key: prompt
+  # DAPO prompts tokenize to ~150-600 tokens (heavily varies per problem).
+  max_prompt_length: 2048
+  # SFT model emits <|im_end|> reliably; 1024 is enough for MATH solutions.
+  max_response_length: 1024
+  train_batch_size: 16
+  val_batch_size: 16
+  return_raw_input_ids: false
+  return_raw_chat: true
+  # We use an SFT Qwen3-1.7B checkpoint (gsm8k-sft) trained with the Qwen
+  # chat template, so wrap prompts in <|im_start|>user ... <|im_end|> as
+  # usual.  Set to false for a *base* (non-SFT) model.
+  use_chat_template: true
+
+actor_rollout_ref:
+  hybrid_engine: true
+  model:
+    # SFT-tuned Qwen3-1.7B.  Reports 77.2 GSM8K / 55.2 MATH-500.
+    # Out-of-the-box: produces <|im_start|>...<|im_end|> chat-template
+    # completions with chain-of-thought + \boxed{} — exactly what the
+    # ICT reward function expects.  Will be downloaded from HF Hub on
+    # first run; cached under ~/.cache/huggingface for subsequent runs.
+    path: HuggingFaceTB/qwen3-1.7b-gsm8k-sft
+    external_lib: null
+    override_config: {}
+    enable_gradient_checkpointing: true
+    use_remove_padding: false
+  actor:
+    nccl_timeout: 1800
+    strategy: fsdp
+    ppo_mini_batch_size: 16
+    ppo_micro_batch_size: 2
+    use_dynamic_bsz: true
+    # Tightened to match rollout.response_length (1024) + max_prompt_length (1024).
+    ppo_max_token_len_per_gpu: 16384
+    grad_clip: 1.0
+    clip_ratio: 0.2
+    entropy_coeff: 0.001
+    use_kl_loss: false
+    kl_loss_coef: 0.01
+    kl_loss_type: low_var_kl
+    ppo_epochs: 1
+    shuffle: false
+    ulysses_sequence_parallel_size: 1
+    optim:
+      lr: 1e-6
+      lr_warmup_steps_ratio: 0.002  # 10 / 5000 = 0.002
+      warmup_style: constant
+    fsdp_config:
+      wrap_policy:
+        min_num_params: 0
+      param_offload: true
+      grad_offload: true
+      optimizer_offload: true
+      fsdp_size: -1
+
+    # ========== JS Divergence Mask Configuration ==========
+    js_mask:
+      enable: true
+      warmup_steps: 10
+      select_ratio: 0.1
+      select_mode: 'high'
+      temperature: 1.0
+      renormalize: true
+
+  ref:
+    fsdp_config:
+      param_offload: true
+      wrap_policy:
+        min_num_params: 0
+      fsdp_size: -1
+    log_prob_micro_batch_size: 2
+    log_prob_use_dynamic_bsz: true
+    # Tightened to match actor / rollout budget.
+    log_prob_max_token_len_per_gpu: 8192
+    ulysses_sequence_parallel_size: 1
+  rollout:
+    name: vllm
+    temperature: 0.7
+    top_k: 50
+    top_p: 0.9
+    prompt_length: 2048
+    response_length: 1024
+    dtype: float16
+    gpu_memory_utilization: 0.3
+    ignore_eos: false
+    enforce_eager: true
+    free_cache_engine: false
+    load_format: dummy_dtensor
+    tensor_model_parallel_size: 1
+    max_num_batched_tokens: 8192
+    max_num_seqs: 64
+    micro_batch_size_per_gpu: 2
+    log_prob_micro_batch_size: 2
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 8192
+    do_sample: true
+    n: 4
+    stop_token_ids: []
+
+critic:
+  model:
+    path: HuggingFaceTB/qwen3-1.7b-gsm8k-sft
+    tokenizer_path: HuggingFaceTB/qwen3-1.7b-gsm8k-sft
+    override_config: {}
+    enable_gradient_checkpointing: true
+    use_remove_padding: false
+    fsdp_config:
+      wrap_policy:
+        min_num_params: 0
+      param_offload: true
+      grad_offload: true
+      optimizer_offload: true
+      fsdp_size: -1
+  strategy: fsdp
+  nccl_timeout: 1800
+  critic_epochs: 1
+  ppo_mini_batch_size: 16
+  ppo_micro_batch_size: 2
+  critic_micro_batch_size: 2
+  use_dynamic_bsz: true
+  # Tightened to match rollout.response_length (1024) + max_prompt_length (1024).
+  ppo_max_token_len_per_gpu: 8192
+  forward_max_token_len_per_gpu: 8192
+  grad_clip: 1.0
+  optim:
+    lr: 1e-6
+    lr_warmup_steps_ratio: 0.005
+    warmup_style: constant
+  ulysses_sequence_parallel_size: 1
+  shuffle: false
+  cliprange_value: 0.5
+
+reward_model:
+  enable: true
+  strategy: fsdp
+  model:
+    input_tokenizer: HuggingFaceTB/qwen3-1.7b-gsm8k-sft
+    path: HuggingFaceTB/qwen3-1.7b-gsm8k-sft
+    external_lib: null
+    use_remove_padding: false
+    fsdp_config:
+      min_num_params: 0
+      param_offload: false
+  micro_batch_size: 2
+  # Tightened to match rollout.response_length (1024) + max_prompt_length (1024).
+  max_length: 4096
+  ulysses_sequence_parallel_size: 1
+  use_dynamic_bsz: true
+  forward_max_token_len_per_gpu: 8192
+
+algorithm:
+  gamma: 1.0
+  lam: 1.0
+  adv_estimator: grpo
+  kl_penalty: kl
+  kl_ctrl:
+    type: fixed
+    kl_coef: 0.001
+
+trainer:
+  # Reduced for debug: just verify the pipeline runs end-to-end and the
+  # rollout produces non-degenerate responses after the chat-template fix.
+  # Bump back to 2000 once step 1 looks healthy.
+  total_steps: 5
+  total_training_steps: null
+  micro_rollout_batch_size: 1
+  global_batch_size_per_device: 16
+  critic_warmup: 0
+  default_local_dir: /home/xfengbk/Xuanzhi/checkpoints/js_mask_qwen3_1.7b_math_v100
+  default_hdfs_dir: null
+  experiment_name: js_mask_qwen3_1.7b_math_v100
+  project_name: math_ppo_js_mask
+  nnodes: 1
+  n_gpus_per_node: 8
+  save_freq: 100
+  test_freq: 10000
+  logger: ['console']
+  total_epochs: 10
+  val_before_train: false
+  save_at_end: true

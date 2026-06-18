@@ -1,0 +1,32 @@
+from setuptools import setup, find_packages
+
+setup(
+    name="verl",
+    version="0.1",
+    description="Verified RL: Large Language Model Training at Scale",
+    python_requires=">=3.9",
+    license="Apache-2.0",
+    packages=find_packages(where="."),
+    package_data={"verl": ["version/*"]},
+    install_requires=[
+        "torch>=2.0.0",
+        "transformers>=4.40.0",
+        "accelerate>=0.27.0",
+        "datasets>=2.14.0",
+        "deepspeed>=0.12.0",
+        "ray[default]>=2.5.0",
+        "numpy>=1.24.0",
+        "pandas>=2.0.0",
+        "pyyaml>=6.0",
+        "scipy>=1.10.0",
+        "tqdm>=4.65.0",
+        "einops>=0.7.0",
+        "omegaconf>=2.3.0",
+        "tensorboard>=2.14.0",
+        "wandb>=0.16.0",
+        "matplotlib>=3.7.0",
+        "codetiming>=1.4.0",
+        "pybind11>=2.11.0",
+        "tensordict>=0.1.0,<0.6.0",
+    ],
+)

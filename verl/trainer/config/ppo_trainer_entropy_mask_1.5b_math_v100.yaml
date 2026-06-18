@@ -1,0 +1,158 @@
+defaults: []
+data:
+  tokenizer: null
+  train_files: /home/user/Xuanzhi/TZ/TinyZero/data/Math/train.parquet
+  val_files: /home/user/Xuanzhi/TZ/TinyZero/data/Math/test.parquet
+  prompt_key: prompt
+  max_prompt_length: 2048
+  max_response_length: 512
+  train_batch_size: 16
+  val_batch_size: 4
+  return_raw_input_ids: false
+  return_raw_chat: false
+actor_rollout_ref:
+  hybrid_engine: true
+  model:
+    path: Qwen/Qwen2.5-1.5B
+    external_lib: null
+    override_config: {}
+    enable_gradient_checkpointing: true
+    use_remove_padding: false
+  actor:
+    strategy: fsdp
+    ppo_mini_batch_size: 32
+    ppo_micro_batch_size: 2
+    use_dynamic_bsz: false
+    ppo_max_token_len_per_gpu: 16384
+    grad_clip: 1.0
+    clip_ratio: 0.2
+    entropy_coeff: 0.001
+    use_kl_loss: false
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    ppo_epochs: 2
+    shuffle: false
+    ulysses_sequence_parallel_size: 1
+    optim:
+      lr: 2e-06
+      lr_warmup_steps_ratio: 0.0
+      min_lr_ratio: null
+      warmup_style: constant
+      total_training_steps: 500
+    fsdp_config:
+      wrap_policy:
+        min_num_params: 0
+      param_offload: false
+      grad_offload: false
+      optimizer_offload: false
+      fsdp_size: -1
+    log_prob_micro_batch_size: 1
+    grad_checkpoint: true
+  ref:
+    fsdp_config:
+      param_offload: true
+      wrap_policy:
+        min_num_params: 0
+      fsdp_size: -1
+    log_prob_micro_batch_size: 1
+    log_prob_use_dynamic_bsz: false
+    log_prob_max_token_len_per_gpu: 16384
+    ulysses_sequence_parallel_size: 1
+  rollout:
+    name: hf
+    temperature: 0.7
+    top_k: 50
+    top_p: 0.95
+    prompt_length: 512
+    response_length: 512
+    dtype: float32
+    gpu_memory_utilization: 0.35
+    ignore_eos: false
+    enforce_eager: true
+    free_cache_engine: true
+    load_format: dummy_dtensor
+    tensor_model_parallel_size: 2
+    max_num_batched_tokens: 8192
+    max_num_seqs: 1024
+    log_prob_micro_batch_size: 1
+    log_prob_use_dynamic_bsz: false
+    log_prob_max_token_len_per_gpu: 16384
+    do_sample: true
+    n: 4
+critic:
+  strategy: fsdp
+  optim:
+    lr: 1e-05
+    lr_warmup_steps_ratio: 0.0
+    min_lr_ratio: null
+    warmup_style: constant
+    total_training_steps: 500
+  model:
+    path: Qwen/Qwen2.5-1.5B
+    tokenizer_path: Qwen/Qwen2.5-1.5B
+    override_config: {}
+    external_lib: null
+    enable_gradient_checkpointing: false
+    use_remove_padding: false
+    fsdp_config:
+      param_offload: false
+      grad_offload: false
+      optimizer_offload: false
+      wrap_policy:
+        min_num_params: 0
+      fsdp_size: -1
+  ppo_mini_batch_size: 32
+  ppo_micro_batch_size: 4
+  forward_micro_batch_size: 1
+  use_dynamic_bsz: false
+  ppo_max_token_len_per_gpu: 32768
+  forward_max_token_len_per_gpu: 32768
+  ulysses_sequence_parallel_size: 1
+  ppo_epochs: 2
+  shuffle: false
+  grad_clip: 1.0
+  cliprange_value: 0.5
+reward_model:
+  enable: false
+  strategy: fsdp
+  model:
+    input_tokenizer: Qwen/Qwen2.5-1.5B
+    path: ~/models/FsfairX-LLaMA3-RM-v0.1
+    external_lib: null
+    use_remove_padding: false
+    fsdp_config:
+      min_num_params: 0
+      param_offload: false
+  micro_batch_size: 64
+  max_length: null
+  ulysses_sequence_parallel_size: 1
+  use_dynamic_bsz: false
+  forward_max_token_len_per_gpu: 32768
+  reward_solver: math
+algorithm:
+  gamma: 1.0
+  lam: 1.0
+  adv_estimator: grpo
+  kl_penalty: kl
+  kl_ctrl:
+    type: fixed
+    kl_coef: 0.01
+  clip_ratio: 0.2
+  entropy_coeff: 0.001
+trainer:
+  precision: float32
+  total_epochs: 30
+  total_training_steps: 500
+  project_name: TinyZero
+  experiment_name: entropy_mask_1.5b_math_v100_run
+  logger:
+  - console
+  nnodes: 1
+  n_gpus_per_node: 4
+  save_freq: 100
+  test_freq: 999999
+  critic_warmup: 0
+  default_hdfs_dir: null
+  default_local_dir: /home/user/Xuanzhi/checkpoints/entropy_mask_1.5b_math_v100_run
+  val_before_train: false
+  save_at_end: true

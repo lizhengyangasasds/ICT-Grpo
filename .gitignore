@@ -1,0 +1,50 @@
+# Build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Training outputs and logs
+outputs/
+logs/
+*.log
+wandb/
+runs/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Checkpoints and large model artifacts (use Git LFS or external storage)
+checkpoints/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+
+# Apptainer / Docker images
+*.sif
+*.simg
+*.tar
+*.tar.gz
+*.tgz
+
+# Datasets (TinyZero data lives outside the repo)
+data/
+*.parquet
+*.jsonl
+
+# Local evaluation result dumps (re-generated on demand)
+eval/results/
+
+# Apptainer build log (kept locally only)
+verl_sif/

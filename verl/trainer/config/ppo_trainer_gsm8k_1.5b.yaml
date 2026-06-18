@@ -1,0 +1,137 @@
+defaults:
+  - ppo_trainer
+  - _self_
+
+# ============================================================================
+# GSM8K PPO Trainer Configuration for Qwen2.5-1.5B
+# Optimized for 1.5B model with improved hyperparameters
+# ============================================================================
+
+data:
+  train_files: /home/user/Xuanzhi/TinyZero/examples/sft/gsm8k/train.parquet
+  val_files: /home/user/Xuanzhi/TinyZero/examples/sft/gsm8k/test.parquet
+  prompt_key: prompt
+  max_prompt_length: 512
+  max_response_length: 256
+  train_batch_size: 64
+  val_batch_size: 64
+  return_raw_input_ids: False
+  return_raw_chat: False
+
+actor_rollout_ref:
+  hybrid_engine: True
+  model:
+    path: Qwen/Qwen2.5-1.5B
+    model_path: Qwen/Qwen2.5-1.5B
+    external_lib: null
+    override_config: { }
+    enable_gradient_checkpointing: True
+    use_remove_padding: False
+  actor:
+    nccl_timeout: 1800
+    strategy: fsdp
+    ppo_mini_batch_size: 64
+    ppo_micro_batch_size: 4
+    use_dynamic_bsz: False
+    ppo_max_token_len_per_gpu: 16384
+    grad_clip: 0.5
+    clip_ratio: 0.2
+    entropy_coeff: 0.001
+    use_kl_loss: True
+    kl_loss_coef: 0.01
+    kl_loss_type: low_var_kl
+    ppo_epochs: 1
+    shuffle: False
+    ulysses_sequence_parallel_size: 1
+    optim:
+      lr: 2e-6
+      lr_warmup_steps_ratio: 0.05
+      min_lr_ratio: 0.1
+      warmup_style: cosine
+      total_training_steps: -1
+    fsdp_config:
+      wrap_policy:
+        min_num_params: 0
+      param_offload: False
+      grad_offload: False
+      optimizer_offload: False
+      fsdp_size: -1
+  ref:
+    fsdp_config:
+      param_offload: False
+      wrap_policy:
+        min_num_params: 0
+      fsdp_size: -1
+    log_prob_micro_batch_size: 4
+    log_prob_use_dynamic_bsz: ${actor_rollout_ref.actor.use_dynamic_bsz}
+    log_prob_max_token_len_per_gpu: ${actor_rollout_ref.actor.ppo_max_token_len_per_gpu}
+    ulysses_sequence_parallel_size: ${actor_rollout_ref.actor.ulysses_sequence_parallel_size}
+  rollout:
+    name: vllm
+    temperature: 0.7
+    top_k: 50
+    top_p: 0.9
+    prompt_length: ${data.max_prompt_length}
+    response_length: ${data.max_response_length}
+    dtype: float16
+    gpu_memory_utilization: 0.45
+    ignore_eos: False
+    enforce_eager: True
+    free_cache_engine: True
+    load_format: dummy_dtensor
+    tensor_model_parallel_size: 1
+    max_num_batched_tokens: 8192
+    max_num_seqs: 1024
+    micro_batch_size_per_gpu: 4
+    log_prob_micro_batch_size: 4
+    log_prob_use_dynamic_bsz: ${actor_rollout_ref.actor.use_dynamic_bsz}
+    log_prob_max_token_len_per_gpu: ${actor_rollout_ref.actor.ppo_max_token_len_per_gpu}
+
+critic:
+  model:
+    path: Qwen/Qwen2.5-1.5B
+    model_path: Qwen/Qwen2.5-1.5B
+    override_config: { }
+    enable_gradient_checkpointing: True
+    use_remove_padding: False
+  strategy: fsdp
+  nccl_timeout: 1800
+  critic_epochs: 4
+  ppo_mini_batch_size: 64
+  ppo_micro_batch_size: 4
+  critic_micro_batch_size: 4
+  use_dynamic_bsz: False
+  ppo_max_token_len_per_gpu: 16384
+  grad_clip: 0.5
+  optim:
+    lr: 2e-6
+    lr_warmup_steps_ratio: 0.05
+    warmup_style: cosine
+    min_lr_ratio: 0.1
+  fsdp_config:
+    wrap_policy:
+      min_num_params: 0
+    param_offload: False
+    grad_offload: False
+    optimizer_offload: False
+    fsdp_size: -1
+
+trainer:
+  total_steps: 4660
+  micro_rollout_batch_size: 8
+  global_batch_size_per_device: 64
+  critic_warmup: 0
+  default_hdfs_dir: /home/user/Xuanzhi/TinyZero/checkpoints/gsm8k_1.5b
+  experiment_name: gsm8k_qwen1.5b_s2t
+  project_name: gsm8k_ppo_1.5b
+  nnodes: 1
+  save_freq: 200
+  test_freq: 10
+  logger: 'console'
+  val_before_train: false
+  n_gpus_per_node: 4
+  total_epochs: 20
+
+s2t_entropy_control:
+  use_entropy_mask: True
+  s2t_entropy_threshold: 1.5

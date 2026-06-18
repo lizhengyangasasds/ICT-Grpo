@@ -1,0 +1,139 @@
+actor_rollout_ref:
+  actor:
+    clip_ratio: 0.2
+    entropy_coeff: 0.001
+    entropy_mask:
+      enable: true
+      min_tokens: 1
+      mode: high
+      ratio: 0.2
+    fsdp_config:
+      fsdp_size: -1
+      grad_offload: false
+      optimizer_offload: false
+      param_offload: false
+      wrap_policy:
+        min_num_params: 0
+    grad_clip: 1.0
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    optim:
+      lr: 2.0e-06
+      lr_warmup_steps_ratio: 0.0
+      min_lr_ratio: null
+      total_training_steps: -1
+      warmup_style: constant
+    ppo_epochs: 2
+    ppo_max_token_len_per_gpu: 16384
+    ppo_micro_batch_size: 4
+    ppo_mini_batch_size: 16
+    shuffle: false
+    strategy: fsdp
+    ulysses_sequence_parallel_size: 1
+    use_dynamic_bsz: false
+    use_kl_loss: false
+  hybrid_engine: true
+  model:
+    enable_gradient_checkpointing: true
+    external_lib: null
+    override_config: {}
+    path: Qwen/Qwen2.5-0.5B
+    use_remove_padding: false
+  ref:
+    fsdp_config:
+      fsdp_size: -1
+      param_offload: true
+      wrap_policy:
+        min_num_params: 0
+    log_prob_max_token_len_per_gpu: 16384
+    log_prob_micro_batch_size: 4
+    log_prob_use_dynamic_bsz: false
+    ulysses_sequence_parallel_size: 1
+  rollout:
+    do_sample: true
+    dtype: float16
+    enforce_eager: true
+    free_cache_engine: true
+    gpu_memory_utilization: 0.35
+    ignore_eos: false
+    load_format: dummy_dtensor
+    log_prob_max_token_len_per_gpu: 16384
+    log_prob_micro_batch_size: 4
+    log_prob_use_dynamic_bsz: false
+    max_num_batched_tokens: 8192
+    max_num_seqs: 1024
+    n: 8
+    name: hf
+    prompt_length: 512
+    response_length: 512
+    temperature: 1.0
+    tensor_model_parallel_size: 2
+    top_k: -1
+    top_p: 1.0
+algorithm:
+  adv_estimator: grpo
+  gamma: 1.0
+  kl_ctrl:
+    kl_coef: 0.001
+    type: fixed
+  kl_penalty: kl
+  lam: 1.0
+critic:
+  cliprange_value: 0.5
+  forward_max_token_len_per_gpu: 32768
+  forward_micro_batch_size: 64
+  grad_clip: 1.0
+  model:
+    enable_gradient_checkpointing: false
+    external_lib: null
+    fsdp_config:
+      fsdp_size: -1
+      grad_offload: false
+      optimizer_offload: false
+      param_offload: false
+      wrap_policy:
+        min_num_params: 0
+    override_config: {}
+    path: ~/models/deepseek-llm-7b-chat
+    tokenizer_path: Qwen/Qwen2.5-0.5B
+    use_remove_padding: false
+  optim:
+    lr: 1.0e-05
+    lr_warmup_steps_ratio: 0.0
+    min_lr_ratio: null
+    total_training_steps: -1
+    warmup_style: constant
+  ppo_epochs: 2
+  ppo_max_token_len_per_gpu: 32768
+  ppo_micro_batch_size: 64
+  ppo_mini_batch_size: 16
+  shuffle: false
+  strategy: fsdp
+  ulysses_sequence_parallel_size: 1
+  use_dynamic_bsz: false
+data:
+  max_prompt_length: 512
+  max_response_length: 512
+  prompt_key: prompt
+  return_raw_chat: false
+  return_raw_input_ids: false
+  tokenizer: null
+  train_batch_size: 16
+  train_files: /home/user/Xuanzhi/TinyZero/data/gsm8k/train.parquet
+  val_batch_size: 16
+  val_files: /home/user/Xuanzhi/TinyZero/data/gsm8k/test.parquet
+trainer:
+  critic_warmup: 0
+  default_local_dir: /home/user/Xuanzhi/checkpoints/gsm8k_qwen2.5_0.5b_entropy_high_r0.2_20260331_111938
+  experiment_name: gsm8k
+  logger:
+  - console
+  n_gpus_per_node: 4
+  nnodes: 1
+  project_name: verl_examples
+  save_at_end: true
+  save_freq: 100
+  test_freq: 50
+  total_epochs: 30
+  total_training_steps: 500
+  val_before_train: false

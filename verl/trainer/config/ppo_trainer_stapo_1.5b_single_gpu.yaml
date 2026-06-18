@@ -1,0 +1,131 @@
+# STaPO Training Configuration for Qwen2.5-1.5B on Single GPU
+# Based on ppo_trainer_gsm8k_1.5b.yaml with single-GPU optimizations
+# Updated: Further reduced batch sizes to avoid OOM
+
+defaults:
+  - ppo_trainer_gsm8k_1.5b
+  - _self_
+
+trainer:
+  total_epochs: 30
+  nnodes: 1
+  n_gpus_per_node: 1
+  save_freq: -1
+  val_freq: -1
+  critic_warmup: 0
+  experience_batch_size: 2
+  max_trajectory_len: 512
+  ppo_mini_batch_size: 1
+  ppo_micro_batch_size: 1
+  ppo_micro_batch_size_per_dp_rank: 1
+  grad_clip: 1.0
+  clip_ratio: 0.2
+  kl_loss_coef: 0.0001
+  kl_loss_type: low_var_kl
+  use_dynamic_kl_coef: False
+  kl_horizon: 1.0
+  kl_target: 0.3
+  entropy_coeff: 0.0
+  ppo_epoch: 4
+  shuffle: True
+  optim:
+    lr: 1e-6
+    betas:
+      - 0.9
+      - 0.999
+    weight_decay: 0
+    warmup_steps_ratio: 0.05
+    min_lr_ratio: null
+    scheduler_type: cosine
+  data_loader_type: naive
+  rollout_batch_size: 2
+  actor_rollout_ref:
+    hybrid_engine: True
+    model_name: qwen2.5_1.5b
+    param_offload: True
+    grad_offload: True
+    optimizer_offload: True
+    ref_param_offload: True
+    enable_gradient_checkpointing: True
+    actor:
+      strategy: fsdp
+      fsdp_config:
+        wrap_policy: transformer_based_wrap
+        transformer_layer_cls_names: [Qwen2DecoderLayer]
+        fsdp_size: -1
+        mixed_precision: null
+        param_offload: True
+        grad_offload: True
+        optimizer_offload: True
+        offload_device: cpu
+        fp32_reduce_scatter: False
+        reduce_bucket_size: 512e6
+        communication_backend: nccl
+    critic:
+      strategy: fsdp
+      fsdp_config:
+        wrap_policy: transformer_based_wrap
+        transformer_layer_cls_names: [Qwen2DecoderLayer]
+        fsdp_size: -1
+        mixed_precision: null
+        param_offload: True
+        grad_offload: True
+        optimizer_offload: True
+        offload_device: cpu
+        fp32_reduce_scatter: False
+        reduce_bucket_size: 512e6
+        communication_backend: nccl
+    ref:
+      log_prob_dtype: float32
+      fsdp_config:
+        wrap_policy: transformer_based_wrap
+        transformer_layer_cls_names: [Qwen2DecoderLayer]
+        fsdp_size: -1
+        mixed_precision: null
+        param_offload: True
+        offload_device: cpu
+        fp32_reduce_scatter: False
+        reduce_bucket_size: 512e6
+        communication_backend: nccl
+    rollout:
+      name: vllm
+      temperature: 0.7
+      top_k: -1
+      top_p: 1.0
+      response_length: 128
+      prompt_length: 512
+      batch_size: 2
+      max_num_seqs: 1
+      max_num_batched_tokens: 64
+      gpu_memory_utilization: 0.25
+      ignore_eos: False
+      enforce_eager: True
+      free_cache_engine: True
+      disable_custom_all_reduce: True
+      tensor_model_parallel_size: 1
+      max_model_len: 768
+      overlap: False
+      enable_chunked_prefill: False
+      preemption_mode: swap
+      max_preemptions: 0
+  algorithm:
+    gamma: 1.0
+    lam: 1.0
+    adv_estimator: gae
+    kl_penalty: kl
+    rollouts:
+      store_recipient_probs: False
+      truncate_reward: 0.0
+      reward_clip_range: [-10.0, 10.0]
+data:
+  train_files: ???
+  val_files: ???
+  cache_dir: /tmp/cache_data
+  map_style_dataset: True
+s2t_entropy_control:
+  use_entropy_mask: True
+  s2t_entropy_threshold: 1.5
+  mask_token_id: 128002
+  compute_entropy_top_k: 50
+  apply_to_critic: False
+  apply_to_reference: False
